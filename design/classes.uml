@@ -1,0 +1,49 @@
+class Child {
+    Integer id;
+    String first_name;
+    String last_name;
+    Date birth_date;
+
+    // No room means waiting list
+    * -- 0..1 Room current_room;
+}
+
+class Transition {
+    Boolean educator_approved;
+    Boolean parent_approved;
+    Date planned_date;
+
+    0..1 -- 1 Child;
+    // No destination means the child is leaving
+    * -- 0..1 Section destination;
+}
+
+class Room {
+    Integer id;
+    String name;
+    // TODO: Is the capacity per room, or per section?
+    Integer capacity;
+}
+
+class Section {
+    Integer id;
+    String name;
+    Integer min_age;
+    Integer max_age;
+
+    * -- 1 Room;
+}
+
+class CapacityRule {
+    Integer id;
+    Integer min_age;
+    Integer max_age;
+
+    // TODO: Will the rule always be "1 educator per N children"?
+    Integer number_educators;
+    Integer number_children;
+
+    // TODO: Is the rule attached to the room, or to a specific section?
+    // TODO: Will there always be one rule per section?
+    * -- 1 Section;
+}
