@@ -45,5 +45,5 @@ class CapacityRule {
 
     // TODO: Is the rule attached to the room, or to a specific section?
     // TODO: Will there always be one rule per section?
-    * -- 1 Section;
+    * -- 1 Room;
 }
