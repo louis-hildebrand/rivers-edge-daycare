@@ -1,4 +1,6 @@
-class CapacityRule {
+import { Room } from "./Room";
+
+export class CapacityRule {
     id: number;
     min_age_months: number;
     max_age_months: number;

@@ -1,4 +1,6 @@
-class Section {
+import { Room } from "./Room";
+
+export class Section {
     id: number;
     name: string;
     room: Room;

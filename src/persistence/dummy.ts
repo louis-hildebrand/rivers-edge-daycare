@@ -1,10 +1,15 @@
+import { Child } from "../model/Child";
+import { Room } from "../model/Room";
+import { Section } from "../model/Section";
+import { Transition } from "../model/Transition";
+
 // ===== Rooms =================================================================
 
 const bees_room = new Room(1, "Bees", 8, 12, 24);
 const kittens_room = new Room(2, "Kittens", 16, 18, 30);
 const puppies_room = new Room(3, "Puppies", 16, 18, 30);
 
-function list_rooms(): Room[] {
+export function list_rooms(): Room[] {
     return [bees_room, kittens_room, puppies_room];
 }
 
@@ -15,7 +20,7 @@ const kittens_room_sec = new Section(2, "", kittens_room);
 const puppies_room_junior = new Section(3, "junior", puppies_room);
 const puppies_room_senior = new Section(4, "senior", puppies_room);
 
-function list_sections(): Section[] {
+export function list_sections(): Section[] {
     return [bees_room_sec, kittens_room_sec, puppies_room_junior, puppies_room_senior];
 }
 
@@ -41,8 +46,8 @@ const alice = new Child(1, "Alice", "Allison", months_ago(9), undefined, alice_t
 // Billy: Staying in bees room
 const billy_transition = undefined;
 const billy = new Child(2, "Billy", "Robertson", months_ago(18), bees_room_sec, billy_transition);
-// Charlie: Moving from bees room to kittens room
-const charlie_transition = new Transition(true, false, days_from_now(2), kittens_room_sec);
+// Charlie: Moving from bees room to puppies junior
+const charlie_transition = new Transition(true, false, days_from_now(2), puppies_room_junior);
 const charlie = new Child(3, "Charlie", "Charles", months_ago(19), bees_room_sec, charlie_transition);
 // Debbie: In bees room, leaving daycare
 const debbie_transition = new Transition(true, true, days_from_now(3), undefined);
@@ -57,11 +62,11 @@ const fiona = new Child(6, "Fiona", "Fiona", months_ago(21), puppies_room_junior
 const gabby_transition = undefined;
 const gabby = new Child(7, "Gabby", "Gabriel", months_ago(29), puppies_room_senior, gabby_transition);
 
-function list_children(): Child[] {
+export function list_children(): Child[] {
     return [alice, billy, charlie, debbie, eli, fiona, gabby];
 }
 
-function list_transitions(): Transition[] {
+export function list_transitions(): Transition[] {
     return [
         alice_transition,
         billy_transition,
