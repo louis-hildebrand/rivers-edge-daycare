@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from "vue";
 import { list_rooms, list_children, list_sections } from "../persistence/dummy";
 import { Child } from "../model/Child";
 import { Room } from "../model/Room";
@@ -17,14 +18,6 @@ enum TransitionType {
 
 function list_rooms_with_waiting_list(): (Room | undefined)[] {
     return [undefined, ...list_rooms()];
-}
-
-function list_children_by_room(room: Room | undefined): Child[] {
-    const current_children = list_children().filter((c) => c.current_section?.room.id == room?.id);
-    const incoming_children = list_children().filter(
-        (c) => c.transition && c.transition.destination && c.transition.destination.room.id == room?.id,
-    );
-    return current_children.concat(incoming_children);
 }
 
 function has_multiple_sections(room: Room | undefined): boolean {
@@ -73,34 +66,10 @@ function project_children_in_room(room: Room | undefined): number {
 }
 
 function project_total_children(): number {
-    return list_rooms()
-        .map(project_children_in_room)
-        .reduce((acc, x) => acc + x);
+    return all_rooms.value.map(project_children_in_room).reduce((acc, x) => acc + x);
 }
 
 // ===== DISPLAY FUNCTIONS =====================================================
-
-function sort_transition_type(a: TransitionType, b: TransitionType): number {
-    const order = [TransitionType.None, TransitionType.In, TransitionType.Out];
-    return order.indexOf(a) - order.indexOf(b);
-}
-
-function sort_children(a: Child, b: Child, room: Room | undefined): number {
-    const tt_order = sort_transition_type(transition_type(a, room), transition_type(b, room));
-    if (tt_order != 0) {
-        return tt_order;
-    }
-    return a.birth_date.getDate() - b.birth_date.getDate();
-}
-
-function display_room_name(room: Room | undefined): string {
-    const result = room?.name || "";
-    return result ? result : "Waiting List";
-}
-
-function display_child_name(child: Child): string {
-    return `${child.first_name} ${child.last_name}`;
-}
 
 function display_birth_date(child: Child): string {
     const options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
@@ -159,18 +128,47 @@ function child_css_class(child: Child, room: Room | undefined): string {
             return "";
     }
 }
+
+// ===== REACTIVE STATE ========================================================
+const all_rooms = ref(list_rooms_with_waiting_list());
+const all_children = ref(list_children());
+
+function sort_transition_type(a: TransitionType, b: TransitionType): number {
+    const order = [TransitionType.None, TransitionType.In, TransitionType.Out];
+    return order.indexOf(a) - order.indexOf(b);
+}
+
+function sort_children(a: Child, b: Child, room: Room | undefined): number {
+    const tt_order = sort_transition_type(transition_type(a, room), transition_type(b, room));
+    if (tt_order != 0) {
+        return tt_order;
+    }
+    return a.birth_date.getDate() - b.birth_date.getDate();
+}
+
+function list_children_by_room(room: Room | undefined): Child[] {
+    const current_children = all_children.value.filter((c) => c.current_section?.room.id == room?.id);
+    const incoming_children = all_children.value.filter(
+        (c) => c.transition && c.transition.destination && c.transition.destination.room.id == room?.id,
+    );
+    return current_children.concat(incoming_children).sort((a, b) => sort_children(a, b, room));
+}
 </script>
 
 <template>
     <main>
         <h1>River's Edge Daycare - Projections</h1>
         <p>PROTOTYPE: CHANGES WILL BE LOST WHEN THE APP IS CLOSED</p>
-        <section v-for="room in list_rooms_with_waiting_list()" v-bind:key="room?.id">
-            <h2>{{ display_room_name(room) }} ({{ project_children_in_room(room) }})</h2>
+        <section v-for="room in all_rooms" v-bind:key="room?.id">
+            <h2>
+                <span v-if="!room"><input value="Waiting List" disabled="true" /></span>
+                <span v-else><input v-model="room.name" /></span>
+                ({{ project_children_in_room(room) }})
+            </h2>
             <table>
                 <thead>
                     <tr>
-                        <th>Name</th>
+                        <th colspan="2">Name</th>
                         <th>Birth</th>
                         <th>Months</th>
                         <th v-if="has_multiple_sections(room)">Section</th>
@@ -179,16 +177,20 @@ function child_css_class(child: Child, room: Room | undefined): string {
                 </thead>
                 <tbody>
                     <tr
-                        v-for="child in list_children_by_room(room).sort((a, b) => sort_children(a, b, room))"
+                        v-for="child in list_children_by_room(room)"
                         :key="child.id"
                         :class="child_css_class(child, room)"
                     >
-                        <td>{{ display_child_name(child) }}</td>
+                        <td><input v-model="child.first_name" /></td>
+                        <td><input v-model="child.last_name" /></td>
+                        <!-- TODO: Allow editing birth date -->
                         <td>{{ display_birth_date(child) }}</td>
                         <td>{{ age_in_months(child) }}</td>
-                        <!-- TODO: Show age in months -->
+                        <!-- TODO: Allow editing sections -->
                         <td v-if="has_multiple_sections(room)">{{ display_section(child) }}</td>
+                        <!-- TODO: Allow editing transition destination -->
                         <td>{{ display_transition(child, room) }}</td>
+                        <!-- TODO: Allow editing transition date -->
                         <td>{{ display_transition_date(child) }}</td>
                     </tr>
                 </tbody>
@@ -200,7 +202,6 @@ function child_css_class(child: Child, room: Room | undefined): string {
             </div>
             <div id="total-projection-caption">(total children)</div>
         </div>
-        <!-- TODO: Allow editing data -->
     </main>
 </template>
 
@@ -237,11 +238,23 @@ td {
 }
 
 .incoming-child {
-    background-color: #7fff7f;
+    background-color: hsl(120, 100%, 80%);
 }
 
 .outgoing-child {
-    background-color: #ff7f7f;
+    background-color: hsl(0, 100%, 80%);
+}
+
+input {
+    background-color: transparent;
+    border: transparent;
+}
+
+/* TODO: Somehow visually hint at which cells are editable? */
+h2,
+h2 input {
+    font-size: x-large;
+    font-weight: bold;
 }
 
 #total-projection-container {
@@ -265,6 +278,4 @@ td {
 #total-projection-caption {
     font-size: small;
 }
-
-/* TODO: Distinguish between incoming and outgoing children (red vs green cell background?) */
 </style>
