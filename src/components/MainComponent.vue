@@ -71,11 +71,6 @@ function project_total_children(): number {
 
 // ===== DISPLAY FUNCTIONS =====================================================
 
-function display_birth_date(child: Child): string {
-    const options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
-    return child.birth_date.toLocaleDateString(undefined, options);
-}
-
 function display_section(child: Child): string {
     if (!child.current_section) {
         return "";
@@ -129,9 +124,19 @@ function child_css_class(child: Child, room: Room | undefined): string {
     }
 }
 
+function is_waiting_room(room: Room | undefined): boolean {
+    return room === undefined;
+}
+
+function today_yyyy_mm_dd(): string {
+    const options: Intl.DateTimeFormatOptions = { year: "numeric", month: "2-digit", day: "2-digit" };
+    return new Date().toLocaleDateString(undefined, options);
+}
+
 // ===== REACTIVE STATE ========================================================
 const all_rooms = ref(list_rooms_with_waiting_list());
 const all_children = ref(list_children());
+const new_child = ref(init_new_child());
 
 function sort_transition_type(a: TransitionType, b: TransitionType): number {
     const order = [TransitionType.None, TransitionType.In, TransitionType.Out];
@@ -153,16 +158,39 @@ function list_children_by_room(room: Room | undefined): Child[] {
     );
     return current_children.concat(incoming_children).sort((a, b) => sort_children(a, b, room));
 }
+
+function init_new_child(): Child {
+    return new Child(-1, "", "", new Date());
+}
+
+function is_new_child_valid(): boolean {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    console.log(`new_child.birth_date: ${new_child.value.birth_date}`);
+    return (
+        !!new_child.value.first_name &&
+        !!new_child.value.last_name &&
+        // TODO: Test that this works as expected
+        new_child.value.birth_date.getTime() <= yesterday.getTime()
+    );
+}
+
+function save_new_child() {
+    // TODO: Also save in backend
+    all_children.value.push(new_child.value);
+    new_child.value = init_new_child();
+}
 </script>
 
 <template>
     <main>
+        <!-- TODO: Also show approvals for transitions -->
         <h1>River's Edge Daycare - Projections</h1>
         <p>PROTOTYPE: CHANGES WILL BE LOST WHEN THE APP IS CLOSED</p>
         <section v-for="room in all_rooms" v-bind:key="room?.id">
             <h2>
-                <span v-if="!room"><input value="Waiting List" disabled="true" /></span>
-                <span v-else><input v-model="room.name" /></span>
+                <span v-if="is_waiting_room(room)"><input value="Waiting List" disabled="true" /></span>
+                <span v-else><input v-model="room!.name" /></span>
                 ({{ project_children_in_room(room) }})
             </h2>
             <table>
@@ -173,6 +201,7 @@ function list_children_by_room(room: Room | undefined): Child[] {
                         <th>Months</th>
                         <th v-if="has_multiple_sections(room)">Section</th>
                         <th colspan="2">Moving</th>
+                        <th>Action</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -181,10 +210,10 @@ function list_children_by_room(room: Room | undefined): Child[] {
                         :key="child.id"
                         :class="child_css_class(child, room)"
                     >
-                        <td><input v-model="child.first_name" /></td>
-                        <td><input v-model="child.last_name" /></td>
-                        <!-- TODO: Allow editing birth date -->
-                        <td>{{ display_birth_date(child) }}</td>
+                        <td><input type="text" v-model="child.first_name" /></td>
+                        <td><input type="text" v-model="child.last_name" /></td>
+                        <!-- TODO: Use a fancier date picker (e.g., from Bootstrap Vue)? -->
+                        <td><input type="date" v-model="child.birth_date_str" :max="today_yyyy_mm_dd()" /></td>
                         <td>{{ age_in_months(child) }}</td>
                         <!-- TODO: Allow editing sections -->
                         <td v-if="has_multiple_sections(room)">{{ display_section(child) }}</td>
@@ -192,6 +221,18 @@ function list_children_by_room(room: Room | undefined): Child[] {
                         <td>{{ display_transition(child, room) }}</td>
                         <!-- TODO: Allow editing transition date -->
                         <td>{{ display_transition_date(child) }}</td>
+                        <td></td>
+                    </tr>
+                    <tr v-if="is_waiting_room(room)">
+                        <td><input type="text" v-model="new_child.first_name" placeholder="first name" /></td>
+                        <td><input type="text" v-model="new_child.last_name" placeholder="first name" /></td>
+                        <td><input type="date" v-model="new_child.birth_date_str" :max="today_yyyy_mm_dd()" /></td>
+                        <td>{{ age_in_months(new_child) }}</td>
+                        <td v-if="has_multiple_sections(room)"></td>
+                        <!-- TODO: transition-related cells? -->
+                        <td></td>
+                        <td></td>
+                        <td><button @click="save_new_child()" :disabled="!is_new_child_valid()">Add</button></td>
                     </tr>
                 </tbody>
             </table>
