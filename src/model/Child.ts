@@ -1,4 +1,3 @@
-import { Section } from "./Section";
 import { Transition } from "./Transition";
 
 export class Child {
@@ -8,7 +7,6 @@ export class Child {
     /** The child's birth date, in YYYY-mm-dd format.
      */
     birth_date_str: string;
-    current_section?: Section;
     transition?: Transition;
 
     constructor(
@@ -16,14 +14,12 @@ export class Child {
         first_name: string,
         last_name: string,
         birth_date: Date,
-        current_section?: Section,
-        transition?: Transition,
+        transition: Transition | undefined,
     ) {
         this.id = id;
         this.first_name = first_name;
         this.last_name = last_name;
         this.birth_date_str = birth_date.toISOString().split("T")[0];
-        this.current_section = current_section;
         this.transition = transition;
     }
 

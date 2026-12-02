@@ -1,28 +1,20 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { list_rooms, list_children, list_sections } from "../persistence/dummy";
+import { list_rooms } from "../persistence/dummy";
 import { Child } from "../model/Child";
 import { Room } from "../model/Room";
 import { Section } from "../model/Section";
+import { Transition } from "../model/Transition";
 
 // ===== CONTROLLER ============================================================
 // TODO: Move this to the backend?
 // TODO: Write unit tests
-// TODO: Using undefined to represent rooms is probably a bad idea (ambiguity between waiting list and outgoing list?)
 
 enum TransitionType {
     None,
+    SameRoom,
     In,
     Out,
-}
-
-function list_rooms_with_waiting_list(): (Room | undefined)[] {
-    return [undefined, ...list_rooms()];
-}
-
-function has_multiple_sections(room: Room | undefined): boolean {
-    const section_count = list_sections().filter((s) => s.room.id == room?.id).length;
-    return section_count > 1;
 }
 
 function age_in_months(child: Child): number {
@@ -34,29 +26,49 @@ function age_in_months(child: Child): number {
     return 12 * yearDiff + monthDiff;
 }
 
-function transition_type(child: Child, room: Room | undefined): TransitionType {
-    if (!child.transition) {
+function transition_type(transition: Transition | undefined, current_room: Room): TransitionType {
+    if (!transition) {
         // Not going anywhere
         return TransitionType.None;
     }
-    if (!child.transition.destination) {
-        // Leaving daycare
+
+    const [source_room] = look_up_section(transition.source_id);
+
+    const [dest_room] = look_up_section(transition.destination_id);
+
+    if (source_room == dest_room) {
+        return TransitionType.SameRoom;
+    }
+    if (source_room.id == current_room.id) {
         return TransitionType.Out;
     }
-    if (child.transition.destination.room.id == room?.id) {
+    if (dest_room.id == current_room.id) {
         return TransitionType.In;
     }
-    if (child.current_section?.room.id == room?.id) {
-        return TransitionType.Out;
-    }
-    throw new Error(`child ${child} is unrelated to room ${room}`);
+    throw Error(
+        `transition from ${transition.source_id} to ${transition.destination_id} is unrelated to room ${current_room.id}`,
+    );
 }
 
-function project_children_in_room(room: Room | undefined): number {
-    return list_children_by_room(room).filter((c) => {
-        const tt = transition_type(c, room);
+function look_up_section(section_id: number): [Room, Section] {
+    // TODO: Have a map from ID to section, to avoid this repeated search?
+    const result = all_rooms.value
+        .flatMap((r) => r.sections.map<[Room, Section]>((s) => [r, s]))
+        .find(([, s]) => s.id == section_id);
+    if (!result) {
+        console.debug(all_rooms.value);
+        throw Error(`section not found: ${section_id}`);
+    }
+    return result;
+}
+
+function project_children_in_room(room: Room): number {
+    // TODO: Make sure not to double-count children who are changing section but not changing room
+    return list_children_by_room(room).filter(([c]) => {
+        const tt = transition_type(c.transition, room);
         switch (tt) {
             case TransitionType.None:
+            case TransitionType.SameRoom:
             case TransitionType.In:
                 return true;
             case TransitionType.Out:
@@ -66,42 +78,31 @@ function project_children_in_room(room: Room | undefined): number {
 }
 
 function project_total_children(): number {
-    return all_rooms.value.map(project_children_in_room).reduce((acc, x) => acc + x);
+    return all_rooms.value
+        .filter((r) => !r.is_waitlist && !r.is_outlist)
+        .map(project_children_in_room)
+        .reduce((acc, x) => acc + x);
 }
 
 // ===== DISPLAY FUNCTIONS =====================================================
 
-function display_section(child: Child): string {
-    if (!child.current_section) {
-        return "";
-    }
-    if (!child.current_section.name) {
-        return "";
-    }
-    return child.current_section.name;
+function has_multiple_sections(room: Room | undefined): boolean {
+    return (room?.sections.length || 0) > 1;
 }
 
-function display_room_and_section(section: Section | undefined): string {
-    if (!section) {
-        return "Waiting List";
-    }
-    const room = section.room;
-    const room_name = `${room.name}`;
-    return has_multiple_sections(room) ? room_name + ` (${section.name})` : room_name;
+function display_room_and_section(room: Room, section: Section): string {
+    return has_multiple_sections(room) ? `${room.name} (${section.name})` : room.name;
 }
 
-function display_transition(child: Child, room: Room | undefined): string {
-    if (!child.transition) {
+function display_transition(transition: Transition | undefined): string {
+    if (!transition) {
         return "-";
     }
-    if (!child.transition.destination) {
-        return "Out of Daycare";
-    }
-    if (child.transition.destination.room.id == room?.id) {
-        return `From ${display_room_and_section(child.current_section)}`;
-    } else {
-        return `To ${display_room_and_section(child.transition.destination)}`;
-    }
+    const [source_room, source_sec] = look_up_section(transition.source_id);
+    const [dest_room, dest_sec] = look_up_section(transition.destination_id);
+    const from = display_room_and_section(source_room, source_sec);
+    const to = display_room_and_section(dest_room, dest_sec);
+    return `${from} --> ${to}`;
 }
 
 function display_transition_date(child: Child): string {
@@ -112,14 +113,15 @@ function display_transition_date(child: Child): string {
     return child.transition.planned_date.toLocaleDateString(undefined, options);
 }
 
-function child_css_class(child: Child, room: Room | undefined): string {
-    const type = transition_type(child, room);
+function child_css_class(child: Child, current_room: Room): string {
+    const type = transition_type(child.transition, current_room);
     switch (type) {
         case TransitionType.In:
             return "incoming-child";
         case TransitionType.Out:
             return "outgoing-child";
         case TransitionType.None:
+        case TransitionType.SameRoom:
             return "";
     }
 }
@@ -133,34 +135,58 @@ function today_yyyy_mm_dd(): string {
     return new Date().toLocaleDateString(undefined, options);
 }
 
-// ===== REACTIVE STATE ========================================================
-const all_rooms = ref(list_rooms_with_waiting_list());
-const all_children = ref(list_children());
-const new_child = ref(init_new_child());
-
-function sort_transition_type(a: TransitionType, b: TransitionType): number {
-    const order = [TransitionType.None, TransitionType.In, TransitionType.Out];
-    return order.indexOf(a) - order.indexOf(b);
+function transition_type_order(tt: TransitionType): number {
+    switch (tt) {
+        case TransitionType.None:
+        case TransitionType.SameRoom:
+            return 0;
+        case TransitionType.In:
+            return 1;
+        case TransitionType.Out:
+            return 2;
+    }
 }
 
-function sort_children(a: Child, b: Child, room: Room | undefined): number {
-    const tt_order = sort_transition_type(transition_type(a, room), transition_type(b, room));
+function sort_transition_type(a: TransitionType, b: TransitionType): number {
+    return transition_type_order(a) - transition_type_order(b);
+}
+
+function sort_children(a: Child, b: Child, current_room: Room): number {
+    // First, sort by whether they're staying, incoming, or leaving
+    const tt_order = sort_transition_type(
+        transition_type(a.transition, current_room),
+        transition_type(b.transition, current_room),
+    );
     if (tt_order != 0) {
         return tt_order;
     }
+    // Next, sort by birth date (oldest to youngest)
     return a.birth_date.getDate() - b.birth_date.getDate();
 }
 
-function list_children_by_room(room: Room | undefined): Child[] {
-    const current_children = all_children.value.filter((c) => c.current_section?.room.id == room?.id);
-    const incoming_children = all_children.value.filter(
-        (c) => c.transition && c.transition.destination && c.transition.destination.room.id == room?.id,
-    );
-    return current_children.concat(incoming_children).sort((a, b) => sort_children(a, b, room));
+// ===== REACTIVE STATE ========================================================
+const all_rooms = ref(list_rooms());
+
+function list_children_by_room(room: Room): Array<[Child, Section]> {
+    const section_ids_here = new Set(room.sections.map((s) => s.id));
+    const current_children = room.sections.flatMap((s) => s.children.map<[Child, Section]>((c) => [c, s]));
+    const incoming_children = all_rooms.value
+        .filter((r) => r.id != room.id)
+        .flatMap((r) =>
+            r.sections.flatMap((s) =>
+                s.children
+                    .filter((c) => c.transition && section_ids_here.has(c.transition?.destination_id))
+                    .map<[Child, Section]>((c) => [c, s]),
+            ),
+        );
+    return current_children.concat(incoming_children).sort(([a], [b]) => sort_children(a, b, room));
 }
 
+// ===== REACTIVE STATE: NEW CHILD =============================================
+const new_child = ref(init_new_child());
+
 function init_new_child(): Child {
-    return new Child(-1, "", "", new Date());
+    return new Child(-1, "", "", new Date(), undefined);
 }
 
 function is_new_child_valid(): boolean {
@@ -176,8 +202,18 @@ function is_new_child_valid(): boolean {
 }
 
 function save_new_child() {
-    // TODO: Also save in backend
-    all_children.value.push(new_child.value);
+    const waitlist = all_rooms.value.find((r) => r.is_waitlist);
+    if (!waitlist) {
+        throw Error("no waitlist found");
+    }
+    if (waitlist.sections.length == 0) {
+        throw Error("waitlist has no sections");
+    }
+    const waitlist_sec = waitlist.sections[0];
+
+    // TODO: First save in backend, to get a unique ID
+    waitlist_sec.children.push(new_child.value);
+
     new_child.value = init_new_child();
 }
 </script>
@@ -206,7 +242,7 @@ function save_new_child() {
                 </thead>
                 <tbody>
                     <tr
-                        v-for="child in list_children_by_room(room)"
+                        v-for="[child, section] in list_children_by_room(room)"
                         :key="child.id"
                         :class="child_css_class(child, room)"
                     >
@@ -215,10 +251,10 @@ function save_new_child() {
                         <!-- TODO: Use a fancier date picker (e.g., from Bootstrap Vue)? -->
                         <td><input type="date" v-model="child.birth_date_str" :max="today_yyyy_mm_dd()" /></td>
                         <td>{{ age_in_months(child) }}</td>
-                        <!-- TODO: Allow editing sections -->
-                        <td v-if="has_multiple_sections(room)">{{ display_section(child) }}</td>
+                        <!-- TODO: Allow editing sections? Or just do that via regular transitions? -->
+                        <td v-if="has_multiple_sections(room)">{{ section.name }}</td>
                         <!-- TODO: Allow editing transition destination -->
-                        <td>{{ display_transition(child, room) }}</td>
+                        <td>{{ display_transition(child.transition) }}</td>
                         <!-- TODO: Allow editing transition date -->
                         <td>{{ display_transition_date(child) }}</td>
                         <td></td>

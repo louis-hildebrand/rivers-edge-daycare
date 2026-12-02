@@ -1,15 +1,32 @@
+import { Section } from "./Section";
+
 export class Room {
     id: number;
     name: string;
     capacity: number;
     min_age_months: number;
     max_age_months: number;
+    is_waitlist: boolean;
+    is_outlist: boolean;
+    sections: Array<Section>;
 
-    constructor(id: number, name: string, capacity: number, min_age_months: number, max_age_months: number) {
+    constructor(
+        id: number,
+        name: string,
+        capacity: number,
+        min_age_months: number,
+        max_age_months: number,
+        is_waitlist: boolean,
+        is_outlist: boolean,
+        sections: Array<Section>,
+    ) {
         this.id = id;
         this.name = name;
         this.capacity = capacity;
         this.min_age_months = min_age_months;
         this.max_age_months = max_age_months;
+        this.is_waitlist = is_waitlist;
+        this.is_outlist = is_outlist;
+        this.sections = sections;
     }
 }
