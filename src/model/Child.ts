@@ -7,15 +7,9 @@ export class Child {
     /** The child's birth date, in YYYY-mm-dd format.
      */
     birth_date_str: string;
-    transition?: Transition;
+    transition: Transition;
 
-    constructor(
-        id: number,
-        first_name: string,
-        last_name: string,
-        birth_date: Date,
-        transition: Transition | undefined,
-    ) {
+    constructor(id: number, first_name: string, last_name: string, birth_date: Date, transition: Transition) {
         this.id = id;
         this.first_name = first_name;
         this.last_name = last_name;
@@ -25,5 +19,9 @@ export class Child {
 
     public get birth_date(): Date {
         return new Date(Date.parse(this.birth_date_str));
+    }
+
+    get is_moving(): boolean {
+        return this.transition.source_id !== this.transition.destination_id;
     }
 }

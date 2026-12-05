@@ -30,7 +30,7 @@ function days_from_now(n: number): Date {
 const alice_transition = new Transition(true, true, days_from_now(1), WAITLIST_SEC_ID, BEES_SEC_ID);
 const alice = new Child(1, "Alice", "Allison", months_ago(9), alice_transition);
 // Billy: Staying in bees room
-const billy_transition = undefined;
+const billy_transition = new Transition(false, false, new Date(), BEES_SEC_ID, BEES_SEC_ID);
 const billy = new Child(2, "Billy", "Robertson", months_ago(18), billy_transition);
 // Charlie: Moving from bees room to puppies junior
 const charlie_transition = new Transition(true, false, days_from_now(2), BEES_SEC_ID, PUPPIES_JUNIOR_ID);
@@ -39,21 +39,24 @@ const charlie = new Child(3, "Charlie", "Charles", months_ago(19), charlie_trans
 const debbie_transition = new Transition(true, true, days_from_now(3), BEES_SEC_ID, OUTLIST_SEC_ID);
 const debbie = new Child(4, "Debbie", "Dobson", months_ago(17), debbie_transition);
 // Eli: Staying in kittens room
-const eli_transition = undefined;
+const eli_transition = new Transition(false, false, new Date(), KITTENS_SEC_ID, KITTENS_SEC_ID);
 const eli = new Child(5, "Eli", "Elkas", months_ago(20), eli_transition);
 // Fiona: Staying in puppies room
-const fiona_transition = undefined;
+const fiona_transition = new Transition(false, false, new Date(), PUPPIES_JUNIOR_ID, PUPPIES_JUNIOR_ID);
 const fiona = new Child(6, "Fiona", "Fiona", months_ago(21), fiona_transition);
 // Gabby: Staying in puppies room
-const gabby_transition = undefined;
+const gabby_transition = new Transition(false, false, new Date(), PUPPIES_SENIOR_ID, PUPPIES_SENIOR_ID);
 const gabby = new Child(7, "Gabby", "Gabriel", months_ago(29), gabby_transition);
 // Henry: Moving from puppies junior to puppies senior
 const harry_transition = new Transition(false, false, days_from_now(4), PUPPIES_JUNIOR_ID, PUPPIES_SENIOR_ID);
 const harry = new Child(8, "Harry", "Harrison", months_ago(28), harry_transition);
+// Ivan: Staying on waitlist
+const ivan_transition = new Transition(false, false, new Date(), WAITLIST_SEC_ID, WAITLIST_SEC_ID);
+const ivan = new Child(9, "Ivan", "Ivanov", months_ago(8), ivan_transition);
 
 // ===== Sections ==============================================================
 
-const waitlist_sec = new Section(WAITLIST_SEC_ID, "", [alice]);
+const waitlist_sec = new Section(WAITLIST_SEC_ID, "", [alice, ivan]);
 const outlist_sec = new Section(OUTLIST_SEC_ID, "", []);
 const bees_room_sec = new Section(BEES_SEC_ID, "", [billy, charlie, debbie]);
 const kittens_room_sec = new Section(KITTENS_SEC_ID, "", [eli]);
@@ -69,5 +72,6 @@ const kittens_room = new Room(4, "Kittens", 16, 18, 30, false, false, [kittens_r
 const puppies_room = new Room(5, "Puppies", 16, 18, 30, false, false, [puppies_room_junior, puppies_room_senior]);
 
 export function list_rooms(): Room[] {
-    return [waitlist, bees_room, kittens_room, puppies_room, outlist];
+    // Deliberately return this in kind of a random order to test that the frontend sorts it correctly
+    return [kittens_room, waitlist, puppies_room, outlist, bees_room];
 }

@@ -62,6 +62,27 @@ function look_up_section(section_id: number): [Room, Section] {
     return result;
 }
 
+function legal_transitions(child: Child): Array<[number, number, string, string]> {
+    const [current_room, current_section] = look_up_section(child.transition.source_id);
+    const all_sections = all_rooms.value
+        .flatMap((r) => r.sections.map<[Room, Section]>((s) => [r, s]))
+        // No need to transition to waitlist
+        // (unless they're currently in the waitlist, in which case they might be staying)
+        .filter(([r]) => current_room.is_waitlist || !r.is_waitlist);
+    return all_sections.map(([dest_room, dest_sec]) => {
+        let str: string;
+        if (dest_sec.id == current_section.id) {
+            str = "-";
+        } else {
+            const from = display_room_and_section(current_room, current_section);
+            const to = display_room_and_section(dest_room, dest_sec);
+            str = `${from} --> ${to}`;
+        }
+        const key = JSON.stringify([current_section.id, dest_sec.id]);
+        return [current_section.id, dest_sec.id, str, key];
+    });
+}
+
 function project_children_in_room(room: Room): number {
     // TODO: Make sure not to double-count children who are changing section but not changing room
     return list_children_by_room(room).filter(([c]) => {
@@ -94,25 +115,6 @@ function display_room_and_section(room: Room, section: Section): string {
     return has_multiple_sections(room) ? `${room.name} (${section.name})` : room.name;
 }
 
-function display_transition(transition: Transition | undefined): string {
-    if (!transition) {
-        return "-";
-    }
-    const [source_room, source_sec] = look_up_section(transition.source_id);
-    const [dest_room, dest_sec] = look_up_section(transition.destination_id);
-    const from = display_room_and_section(source_room, source_sec);
-    const to = display_room_and_section(dest_room, dest_sec);
-    return `${from} --> ${to}`;
-}
-
-function display_transition_date(child: Child): string {
-    const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
-    if (!child.transition) {
-        return "-";
-    }
-    return child.transition.planned_date.toLocaleDateString(undefined, options);
-}
-
 function child_css_class(child: Child, current_room: Room): string {
     const type = transition_type(child.transition, current_room);
     switch (type) {
@@ -124,10 +126,6 @@ function child_css_class(child: Child, current_room: Room): string {
         case TransitionType.SameRoom:
             return "";
     }
-}
-
-function is_waiting_room(room: Room | undefined): boolean {
-    return room === undefined;
 }
 
 function today_yyyy_mm_dd(): string {
@@ -164,8 +162,38 @@ function sort_children(a: Child, b: Child, current_room: Room): number {
     return a.birth_date.getDate() - b.birth_date.getDate();
 }
 
+function sort_room(a: Room, b: Room): number {
+    // Put waitlist first and outlist last
+    const categorize = (r: Room) => {
+        if (r.is_waitlist) {
+            return 0;
+        } else if (r.is_outlist) {
+            return 2;
+        } else {
+            return 1;
+        }
+    };
+    const a_category = categorize(a);
+    const b_category = categorize(b);
+    if (a_category != b_category) {
+        return a_category - b_category;
+    }
+
+    // Sort by minimum age
+    if (a.min_age_months != b.min_age_months) {
+        return a.min_age_months - b.min_age_months;
+    }
+
+    // Sort by maximum age
+    if (a.max_age_months != b.max_age_months) {
+        return a.max_age_months - b.max_age_months;
+    }
+
+    return a.name.localeCompare(b.name);
+}
+
 // ===== REACTIVE STATE ========================================================
-const all_rooms = ref(list_rooms());
+const all_rooms = ref(list_rooms().sort((a, b) => sort_room(a, b)));
 
 function list_children_by_room(room: Room): Array<[Child, Section]> {
     const section_ids_here = new Set(room.sections.map((s) => s.id));
@@ -174,9 +202,15 @@ function list_children_by_room(room: Room): Array<[Child, Section]> {
         .filter((r) => r.id != room.id)
         .flatMap((r) =>
             r.sections.flatMap((s) =>
-                s.children
-                    .filter((c) => c.transition && section_ids_here.has(c.transition?.destination_id))
-                    .map<[Child, Section]>((c) => [c, s]),
+                s.children.flatMap<[Child, Section]>((c) => {
+                    const dest_section_id = c.transition?.destination_id;
+                    if (dest_section_id !== undefined && section_ids_here.has(dest_section_id)) {
+                        const [, dest_section] = look_up_section(dest_section_id);
+                        return [[c, dest_section]];
+                    } else {
+                        return [];
+                    }
+                }),
             ),
         );
     return current_children.concat(incoming_children).sort(([a], [b]) => sort_children(a, b, room));
@@ -186,7 +220,17 @@ function list_children_by_room(room: Room): Array<[Child, Section]> {
 const new_child = ref(init_new_child());
 
 function init_new_child(): Child {
-    return new Child(-1, "", "", new Date(), undefined);
+    const waitlist = all_rooms.value.find((r) => r.is_waitlist);
+    if (!waitlist) {
+        throw Error("no waitlist found");
+    }
+    if (waitlist.sections.length == 0) {
+        throw Error("waitlist has no sections");
+    }
+    const waitlist_sec = waitlist.sections[0];
+
+    const transition = new Transition(false, false, new Date(), waitlist_sec.id, waitlist_sec.id);
+    return new Child(-1, "", "", new Date(), transition);
 }
 
 function is_new_child_valid(): boolean {
@@ -202,17 +246,10 @@ function is_new_child_valid(): boolean {
 }
 
 function save_new_child() {
-    const waitlist = all_rooms.value.find((r) => r.is_waitlist);
-    if (!waitlist) {
-        throw Error("no waitlist found");
-    }
-    if (waitlist.sections.length == 0) {
-        throw Error("waitlist has no sections");
-    }
-    const waitlist_sec = waitlist.sections[0];
-
     // TODO: First save in backend, to get a unique ID
-    waitlist_sec.children.push(new_child.value);
+
+    const [, section] = look_up_section(new_child.value.transition.source_id);
+    section.children.push(new_child.value);
 
     new_child.value = init_new_child();
 }
@@ -225,8 +262,7 @@ function save_new_child() {
         <p>PROTOTYPE: CHANGES WILL BE LOST WHEN THE APP IS CLOSED</p>
         <section v-for="room in all_rooms" v-bind:key="room?.id">
             <h2>
-                <span v-if="is_waiting_room(room)"><input value="Waiting List" disabled="true" /></span>
-                <span v-else><input v-model="room!.name" /></span>
+                <span><input v-model="room.name" /></span>
                 ({{ project_children_in_room(room) }})
             </h2>
             <table>
@@ -251,21 +287,30 @@ function save_new_child() {
                         <!-- TODO: Use a fancier date picker (e.g., from Bootstrap Vue)? -->
                         <td><input type="date" v-model="child.birth_date_str" :max="today_yyyy_mm_dd()" /></td>
                         <td>{{ age_in_months(child) }}</td>
-                        <!-- TODO: Allow editing sections? Or just do that via regular transitions? -->
                         <td v-if="has_multiple_sections(room)">{{ section.name }}</td>
-                        <!-- TODO: Allow editing transition destination -->
-                        <td>{{ display_transition(child.transition) }}</td>
-                        <!-- TODO: Allow editing transition date -->
-                        <td>{{ display_transition_date(child) }}</td>
+                        <td>
+                            <select v-model="child.transition.source_dest_id">
+                                <option
+                                    v-for="[from_id, to_id, name, key] in legal_transitions(child)"
+                                    :key="key"
+                                    :value="[from_id, to_id]"
+                                >
+                                    {{ name }}
+                                </option>
+                            </select>
+                        </td>
+                        <td v-if="child.is_moving">
+                            <input type="date" v-model="child.transition.planned_date" />
+                        </td>
+                        <td v-else></td>
                         <td></td>
                     </tr>
-                    <tr v-if="is_waiting_room(room)">
+                    <tr v-if="room.is_waitlist">
                         <td><input type="text" v-model="new_child.first_name" placeholder="first name" /></td>
                         <td><input type="text" v-model="new_child.last_name" placeholder="first name" /></td>
                         <td><input type="date" v-model="new_child.birth_date_str" :max="today_yyyy_mm_dd()" /></td>
                         <td>{{ age_in_months(new_child) }}</td>
                         <td v-if="has_multiple_sections(room)"></td>
-                        <!-- TODO: transition-related cells? -->
                         <td></td>
                         <td></td>
                         <td><button @click="save_new_child()" :disabled="!is_new_child_valid()">Add</button></td>
