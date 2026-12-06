@@ -76,6 +76,7 @@ function legal_transitions(child: Child): Array<[number, number, string, string]
         } else {
             const from = display_room_and_section(current_room, current_section);
             const to = display_room_and_section(dest_room, dest_sec);
+            // TODO: Use an HTML arrow here, instead of this janky arrow
             str = `${from} --> ${to}`;
         }
         const key = JSON.stringify([current_section.id, dest_sec.id]);
@@ -257,7 +258,6 @@ function save_new_child() {
 
 <template>
     <main>
-        <!-- TODO: Also show approvals for transitions -->
         <h1>River's Edge Daycare - Projections</h1>
         <p>PROTOTYPE: CHANGES WILL BE LOST WHEN THE APP IS CLOSED</p>
         <section v-for="room in all_rooms" v-bind:key="room?.id">
@@ -273,6 +273,8 @@ function save_new_child() {
                         <th>Months</th>
                         <th v-if="has_multiple_sections(room)">Section</th>
                         <th colspan="2">Moving</th>
+                        <th>Educator</th>
+                        <th>Parent</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -303,6 +305,8 @@ function save_new_child() {
                             <input type="date" v-model="child.transition.planned_date" />
                         </td>
                         <td v-else></td>
+                        <td><input type="checkbox" v-model="child.transition.educator_approved" /></td>
+                        <td><input type="checkbox" v-model="child.transition.parent_approved" /></td>
                         <td></td>
                     </tr>
                     <tr v-if="room.is_waitlist">
@@ -311,6 +315,8 @@ function save_new_child() {
                         <td><input type="date" v-model="new_child.birth_date_str" :max="today_yyyy_mm_dd()" /></td>
                         <td>{{ age_in_months(new_child) }}</td>
                         <td v-if="has_multiple_sections(room)"></td>
+                        <td></td>
+                        <td></td>
                         <td></td>
                         <td></td>
                         <td><button @click="save_new_child()" :disabled="!is_new_child_valid()">Add</button></td>
