@@ -63,11 +63,9 @@ function look_up_section(section_id: number): [Room, Section] {
 
 function legal_transitions(child: Child): Array<[number, number, string, string]> {
     const [current_room, current_section] = look_up_section(child.transition.source_id);
-    const all_sections = all_rooms.value
-        .flatMap((r) => r.sections.map<[Room, Section]>((s) => [r, s]))
-        // No need to transition to waitlist
-        // (unless they're currently in the waitlist, in which case they might be staying)
-        .filter(([r]) => current_room.is_waitlist || !r.is_waitlist);
+    // NOTE: allow transitions TO the waitlist in case the user misclicked and wants
+    // to undo a transition
+    const all_sections = all_rooms.value.flatMap((r) => r.sections.map<[Room, Section]>((s) => [r, s]));
     return all_sections.map(([dest_room, dest_sec]) => {
         let str: string;
         if (dest_sec.id == current_section.id) {
@@ -198,6 +196,25 @@ function reset_approvals(child: Child) {
     child.transition.parent_approved = false;
 }
 
+function move_child(child_to_move: Child) {
+    const [, source_section] = look_up_section(child_to_move.transition.source_id);
+    const [dest_room, dest_section] = look_up_section(child_to_move.transition.destination_id);
+
+    source_section.children = source_section.children.filter((c) => c.id != child_to_move.id);
+    if (dest_room.is_outlist) {
+        // Don't add children to the outlist; just delete them.
+        // TODO: Call the backend to delete the child's data too
+        return;
+    }
+    dest_section.children.push(child_to_move);
+
+    child_to_move.transition = new Transition(false, false, new Date(), dest_section.id, dest_section.id);
+}
+
+function can_move_child(child: Child): boolean {
+    return child.is_moving && child.transition.educator_approved && child.transition.parent_approved;
+}
+
 // ===== REACTIVE STATE: NEW CHILD =============================================
 const new_child = ref(init_new_child());
 
@@ -288,7 +305,15 @@ function save_new_child() {
                         <td v-else></td>
                         <td><input type="checkbox" v-model="child.transition.educator_approved" /></td>
                         <td><input type="checkbox" v-model="child.transition.parent_approved" /></td>
-                        <td></td>
+                        <td>
+                            <button
+                                @click="move_child(child)"
+                                :disabled="!can_move_child(child)"
+                                v-if="child.is_moving"
+                            >
+                                Move Now
+                            </button>
+                        </td>
                     </tr>
                     <tr v-if="room.is_waitlist">
                         <td><input type="text" v-model="new_child.first_name" placeholder="first name" /></td>
