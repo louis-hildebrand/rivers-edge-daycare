@@ -193,6 +193,11 @@ function list_children_by_room(room: Room): Array<[Child, Section]> {
     return current_children.concat(incoming_children).sort(([a], [b]) => sort_children(a, b));
 }
 
+function reset_approvals(child: Child) {
+    child.transition.educator_approved = false;
+    child.transition.parent_approved = false;
+}
+
 // ===== REACTIVE STATE: NEW CHILD =============================================
 const new_child = ref(init_new_child());
 
@@ -267,7 +272,7 @@ function save_new_child() {
                         <td>{{ age_in_months(child) }}</td>
                         <td v-if="has_multiple_sections(room)">{{ section.name }}</td>
                         <td>
-                            <select v-model="child.transition.source_dest_id">
+                            <select v-model="child.transition.source_dest_id" @change="reset_approvals(child)">
                                 <option
                                     v-for="[from_id, to_id, name, key] in legal_transitions(child)"
                                     :key="key"
