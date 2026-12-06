@@ -56,7 +56,6 @@ function look_up_section(section_id: number): [Room, Section] {
         .flatMap((r) => r.sections.map<[Room, Section]>((s) => [r, s]))
         .find(([, s]) => s.id == section_id);
     if (!result) {
-        console.debug(all_rooms.value);
         throw Error(`section not found: ${section_id}`);
     }
     return result;
@@ -134,32 +133,9 @@ function today_yyyy_mm_dd(): string {
     return new Date().toLocaleDateString(undefined, options);
 }
 
-function transition_type_order(tt: TransitionType): number {
-    switch (tt) {
-        case TransitionType.None:
-        case TransitionType.SameRoom:
-            return 0;
-        case TransitionType.In:
-            return 1;
-        case TransitionType.Out:
-            return 2;
-    }
-}
-
-function sort_transition_type(a: TransitionType, b: TransitionType): number {
-    return transition_type_order(a) - transition_type_order(b);
-}
-
-function sort_children(a: Child, b: Child, current_room: Room): number {
-    // First, sort by whether they're staying, incoming, or leaving
-    const tt_order = sort_transition_type(
-        transition_type(a.transition, current_room),
-        transition_type(b.transition, current_room),
-    );
-    if (tt_order != 0) {
-        return tt_order;
-    }
-    // Next, sort by birth date (oldest to youngest)
+function sort_children(a: Child, b: Child): number {
+    // Don't sort by transition type (staying, leaving, incoming); that would cause the order to
+    // change when you edit a child's transition, which is pretty annoying.
     return a.birth_date.getDate() - b.birth_date.getDate();
 }
 
@@ -214,7 +190,7 @@ function list_children_by_room(room: Room): Array<[Child, Section]> {
                 }),
             ),
         );
-    return current_children.concat(incoming_children).sort(([a], [b]) => sort_children(a, b, room));
+    return current_children.concat(incoming_children).sort(([a], [b]) => sort_children(a, b));
 }
 
 // ===== REACTIVE STATE: NEW CHILD =============================================
