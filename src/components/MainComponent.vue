@@ -299,10 +299,9 @@ function save_new_child() {
                                 </option>
                             </select>
                         </td>
-                        <td v-if="child.is_moving">
-                            <input type="date" v-model="child.transition.planned_date" />
+                        <td>
+                            <input v-if="child.is_moving" type="date" v-model="child.transition.planned_date_str" />
                         </td>
-                        <td v-else></td>
                         <td><input type="checkbox" v-model="child.transition.educator_approved" /></td>
                         <td><input type="checkbox" v-model="child.transition.parent_approved" /></td>
                         <td>
