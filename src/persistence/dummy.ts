@@ -28,7 +28,7 @@ function days_from_now(n: number): Date {
 
 // Alice: On waiting list, going into bees room
 const alice_transition = new Transition(true, true, days_from_now(1), WAITLIST_SEC_ID, BEES_SEC_ID);
-const alice = new Child(1, "Alice", "Allison", months_ago(9), alice_transition);
+const alice = new Child(1, "Alice", "Allison", months_ago(12), alice_transition);
 // Billy: Staying in bees room
 const billy_transition = new Transition(false, false, new Date(), BEES_SEC_ID, BEES_SEC_ID);
 const billy = new Child(2, "Billy", "Robertson", months_ago(18), billy_transition);

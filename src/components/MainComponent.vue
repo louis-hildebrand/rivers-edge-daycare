@@ -268,6 +268,7 @@ function save_new_child() {
                 <span> ({{ project_children_in_room(room) }}</span>
                 <span v-if="should_show_capacity(room)"> / {{ room.capacity }} </span>)
             </h2>
+            <span v-if="should_show_capacity(room)">{{ room.min_age_months }} to {{ room.max_age_months }} months</span>
             <table>
                 <thead>
                     <tr>
