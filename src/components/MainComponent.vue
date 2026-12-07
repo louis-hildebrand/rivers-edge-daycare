@@ -126,6 +126,10 @@ function child_css_class(child: Child, current_room: Room): string {
     }
 }
 
+function should_show_capacity(room: Room): boolean {
+    return !room.is_waitlist && !room.is_outlist;
+}
+
 function today_yyyy_mm_dd(): string {
     const options: Intl.DateTimeFormatOptions = { year: "numeric", month: "2-digit", day: "2-digit" };
     return new Date().toLocaleDateString(undefined, options);
@@ -261,8 +265,10 @@ function save_new_child() {
         <section v-for="room in all_rooms" v-bind:key="room?.id">
             <h2>
                 <span><input v-model="room.name" /></span>
-                ({{ project_children_in_room(room) }})
+                <span> ({{ project_children_in_room(room) }}</span>
+                <span v-if="should_show_capacity(room)"> / {{ room.capacity }} </span>)
             </h2>
+            <span v-if="should_show_capacity(room)">{{ room.min_age_months }} to {{ room.max_age_months }} months</span>
             <table>
                 <thead>
                     <tr>
