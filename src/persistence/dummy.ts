@@ -47,21 +47,46 @@ const fiona = new Child(6, "Fiona", "Fiona", months_ago(21), fiona_transition);
 // Gabby: Staying in puppies room
 const gabby_transition = new Transition(false, false, new Date(), PUPPIES_SENIOR_ID, PUPPIES_SENIOR_ID);
 const gabby = new Child(7, "Gabby", "Gabriel", months_ago(29), gabby_transition);
-// Henry: Moving from puppies junior to puppies senior
+// Harry: Moving from puppies junior to puppies senior
 const harry_transition = new Transition(false, false, days_from_now(4), PUPPIES_JUNIOR_ID, PUPPIES_SENIOR_ID);
 const harry = new Child(8, "Harry", "Harrison", months_ago(28), harry_transition);
 // Ivan: Staying on waitlist
 const ivan_transition = new Transition(false, false, new Date(), WAITLIST_SEC_ID, WAITLIST_SEC_ID);
 const ivan = new Child(9, "Ivan", "Ivanov", months_ago(8), ivan_transition);
 
+const all_children = [alice, billy, charlie, debbie, eli, fiona, gabby, harry, ivan];
+
+export function save_child(child_to_save: Child): Child {
+    child_to_save.id = all_children.reduce((acc, c) => Math.max(acc, c.id), 0);
+    child_to_save.id += 1;
+    all_children.push(child_to_save);
+    return child_to_save;
+}
+
 // ===== Sections ==============================================================
 
-const waitlist_sec = new Section(WAITLIST_SEC_ID, "", [alice, ivan]);
-const outlist_sec = new Section(OUTLIST_SEC_ID, "", []);
-const bees_room_sec = new Section(BEES_SEC_ID, "", [billy, charlie, debbie]);
-const kittens_room_sec = new Section(KITTENS_SEC_ID, "", [eli]);
+const waitlist_sec = new Section(WAITLIST_SEC_ID, "default", [alice, ivan]);
+const outlist_sec = new Section(OUTLIST_SEC_ID, "default", []);
+const bees_room_sec = new Section(BEES_SEC_ID, "default", [billy, charlie, debbie]);
+const kittens_room_sec = new Section(KITTENS_SEC_ID, "default", [eli]);
 const puppies_room_junior = new Section(PUPPIES_JUNIOR_ID, "junior", [fiona, harry]);
 const puppies_room_senior = new Section(PUPPIES_SENIOR_ID, "senior", [gabby]);
+
+const all_sections = [
+    waitlist_sec,
+    outlist_sec,
+    bees_room_sec,
+    kittens_room_sec,
+    puppies_room_junior,
+    puppies_room_senior,
+];
+
+export function save_section(section_to_save: Section): Section {
+    section_to_save.id = all_sections.reduce((acc, s) => Math.max(acc, s.id), 0);
+    section_to_save.id += 1;
+    all_sections.push(section_to_save);
+    return section_to_save;
+}
 
 // ===== Rooms =================================================================
 
