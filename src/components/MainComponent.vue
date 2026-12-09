@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { list_rooms } from "../persistence/dummy";
+import {
+    list_rooms,
+    save_section as persist_save_section,
+    save_child as persist_save_child,
+} from "../persistence/dummy";
 import { Child } from "../model/Child";
 import { Room } from "../model/Room";
 import { Section } from "../model/Section";
@@ -128,6 +132,14 @@ function child_css_class(child: Child, current_room: Room): string {
 
 function should_show_capacity(room: Room): boolean {
     return !room.is_waitlist && !room.is_outlist;
+}
+
+function should_show_age_range(room: Room): boolean {
+    return should_show_capacity(room);
+}
+
+function should_show_sections(room: Room): boolean {
+    return should_show_capacity(room);
 }
 
 function today_yyyy_mm_dd(): string {
@@ -274,12 +286,54 @@ function is_new_child_valid(): boolean {
 }
 
 function save_new_child() {
-    // TODO: First save in backend, to get a unique ID
+    const child_to_save = persist_save_child(new_child.value);
 
-    const [, section] = look_up_section(new_child.value.transition.source_id);
-    section.children.push(new_child.value);
+    const [, section] = look_up_section(child_to_save.transition.source_id);
+    section.children.push(child_to_save);
 
     new_child.value = init_new_child();
+}
+
+// ===== REACTIVE STATE: NEW SECTION ===========================================
+const new_section_by_room = ref(init_new_section_by_room());
+
+function init_new_section_by_room(): Record<number, Section> {
+    return all_rooms.value
+        .map<[number, Section]>((r) => [r.id, init_new_section()])
+        .reduce<Record<number, Section>>((acc, [rid, sec]) => {
+            acc[rid] = sec;
+            return acc;
+        }, {});
+}
+
+function init_new_section(): Section {
+    return new Section(-1, "", []);
+}
+
+function save_new_section(room: Room) {
+    let section_to_save = new_section_by_room.value[room.id];
+    section_to_save.name = section_to_save.name.trim();
+
+    section_to_save = persist_save_section(section_to_save);
+
+    room.sections.push(section_to_save);
+
+    new_section_by_room.value[room.id] = init_new_section();
+}
+
+function can_save_new_section(room: Room) {
+    const section_to_save = new_section_by_room.value[room.id];
+    return section_to_save.name.trim().length > 0;
+}
+
+function delete_section(room: Room, section_to_delete: Section) {
+    // TODO: Double-check that this is even allowed
+    // TODO: Persist this change
+    room.sections = room.sections.filter((s) => s.id != section_to_delete.id);
+}
+
+function can_delete_section(section_to_delete: Section) {
+    return section_to_delete.children.length == 0;
 }
 </script>
 
@@ -297,12 +351,27 @@ function save_new_child() {
                 </span>
                 )
             </h2>
-            <span v-if="should_show_capacity(room)">
+            <span v-if="should_show_age_range(room)">
                 <input type="number" v-model="room.min_age_months" min="0" @change="validate_room_min_age(room)" />
                 to
                 <input type="number" v-model="room.max_age_months" min="0" @change="validate_room_max_age(room)" />
                 months
             </span>
+            <div class="section-list" v-if="should_show_sections(room)">
+                <b>Sections: </b>
+                <span v-for="section in room.sections" :key="section.id">
+                    <input type="text" v-model="section.name" placeholder="section name" />
+                    <!-- TODO: Add a little tooltip explaining why it can't be deleted -->
+                    <button @click="delete_section(room, section)" :disabled="!can_delete_section(section)">
+                        &cross;
+                    </button>
+                </span>
+                <span>
+                    <input type="text" v-model="new_section_by_room[room.id].name" placeholder="section name" />
+                    <!-- TODO: Add a little tooltip explaining why it can't be saved -->
+                    <button @click="save_new_section(room)" :disabled="!can_save_new_section(room)">&#10004;</button>
+                </span>
+            </div>
             <table>
                 <thead>
                     <tr>
@@ -345,6 +414,7 @@ function save_new_child() {
                         <td><input type="checkbox" v-model="child.transition.educator_approved" /></td>
                         <td><input type="checkbox" v-model="child.transition.parent_approved" /></td>
                         <td>
+                            <!-- TODO: Add a little tooltip explaining why the transition is not currently valid -->
                             <button
                                 @click="move_child(child)"
                                 :disabled="!can_move_child(child)"
@@ -454,5 +524,14 @@ h2 input {
 
 #total-projection-caption {
     font-size: small;
+}
+
+.section-list {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 1em;
+    margin-top: 0.5em;
+    margin-bottom: 0.5em;
 }
 </style>
