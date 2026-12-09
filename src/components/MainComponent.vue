@@ -219,6 +219,14 @@ function can_move_child(child: Child): boolean {
     return child.is_moving && child.transition.educator_approved && child.transition.parent_approved;
 }
 
+function validate_room_capacity(room: Room) {
+    const is_valid = typeof room.capacity === "number" && room.capacity >= 0;
+    if (!is_valid) {
+        const current_projection = project_children_in_room(room);
+        room.capacity = current_projection;
+    }
+}
+
 // ===== REACTIVE STATE: NEW CHILD =============================================
 const new_child = ref(init_new_child());
 
@@ -239,7 +247,6 @@ function init_new_child(): Child {
 function is_new_child_valid(): boolean {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
-    console.log(`new_child.birth_date: ${new_child.value.birth_date}`);
     return (
         !!new_child.value.first_name &&
         !!new_child.value.last_name &&
@@ -266,7 +273,11 @@ function save_new_child() {
             <h2>
                 <span><input v-model="room.name" /></span>
                 <span> ({{ project_children_in_room(room) }}</span>
-                <span v-if="should_show_capacity(room)"> / {{ room.capacity }} </span>)
+                <span v-if="should_show_capacity(room)">
+                    /
+                    <input type="number" v-model="room.capacity" min="0" @change="validate_room_capacity(room)" />
+                </span>
+                )
             </h2>
             <span v-if="should_show_capacity(room)">{{ room.min_age_months }} to {{ room.max_age_months }} months</span>
             <table>
@@ -387,6 +398,10 @@ td {
 input {
     background-color: transparent;
     border: transparent;
+}
+
+input[type="number"] {
+    width: 2em;
 }
 
 /* TODO: Somehow visually hint at which cells are editable? */
