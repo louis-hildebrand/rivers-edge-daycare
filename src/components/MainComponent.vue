@@ -227,6 +227,24 @@ function validate_room_capacity(room: Room) {
     }
 }
 
+function validate_room_min_age(room: Room) {
+    if (typeof room.min_age_months !== "number") {
+        room.min_age_months = room.max_age_months;
+    }
+    if (room.min_age_months > room.max_age_months) {
+        room.max_age_months = room.min_age_months;
+    }
+}
+
+function validate_room_max_age(room: Room) {
+    if (typeof room.max_age_months !== "number") {
+        room.max_age_months = room.min_age_months;
+    }
+    if (room.min_age_months > room.max_age_months) {
+        room.min_age_months = room.max_age_months;
+    }
+}
+
 // ===== REACTIVE STATE: NEW CHILD =============================================
 const new_child = ref(init_new_child());
 
@@ -279,7 +297,12 @@ function save_new_child() {
                 </span>
                 )
             </h2>
-            <span v-if="should_show_capacity(room)">{{ room.min_age_months }} to {{ room.max_age_months }} months</span>
+            <span v-if="should_show_capacity(room)">
+                <input type="number" v-model="room.min_age_months" min="0" @change="validate_room_min_age(room)" />
+                to
+                <input type="number" v-model="room.max_age_months" min="0" @change="validate_room_max_age(room)" />
+                months
+            </span>
             <table>
                 <thead>
                     <tr>
@@ -401,7 +424,7 @@ input {
 }
 
 input[type="number"] {
-    width: 2em;
+    width: 3em;
 }
 
 /* TODO: Somehow visually hint at which cells are editable? */
