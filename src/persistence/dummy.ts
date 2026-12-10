@@ -96,7 +96,24 @@ const bees_room = new Room(3, "Bees", 8, 12, 24, false, false, [bees_room_sec]);
 const kittens_room = new Room(4, "Kittens", 16, 18, 30, false, false, [kittens_room_sec]);
 const puppies_room = new Room(5, "Puppies", 16, 18, 30, false, false, [puppies_room_junior, puppies_room_senior]);
 
+const all_rooms = [kittens_room, waitlist, puppies_room, outlist, bees_room];
+
+export function save_room(room_to_save: Room): Room {
+    room_to_save.id = all_rooms.reduce((acc, r) => Math.max(acc, r.id), 0);
+    room_to_save.id += 1;
+
+    if (room_to_save.sections.length !== 0) {
+        throw Error("new room should not have any sections");
+    }
+    const section_to_save = save_section(new Section(-1, "default", []));
+    room_to_save.sections = [section_to_save];
+
+    all_rooms.push(room_to_save);
+
+    return room_to_save;
+}
+
 export function list_rooms(): Room[] {
     // Deliberately return this in kind of a random order to test that the frontend sorts it correctly
-    return [kittens_room, waitlist, puppies_room, outlist, bees_room];
+    return all_rooms.map((x) => x);
 }
