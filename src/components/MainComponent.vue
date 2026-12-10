@@ -4,6 +4,7 @@ import {
     list_rooms,
     save_section as persist_save_section,
     save_child as persist_save_child,
+    save_room as persist_save_room,
 } from "../persistence/dummy";
 import { Child } from "../model/Child";
 import { Room } from "../model/Room";
@@ -184,7 +185,11 @@ function sort_room(a: Room, b: Room): number {
 }
 
 // ===== REACTIVE STATE ========================================================
-const all_rooms = ref(list_rooms().sort((a, b) => sort_room(a, b)));
+const all_rooms = ref(init_all_rooms());
+
+function init_all_rooms(): Array<Room> {
+    return list_rooms().sort((a, b) => sort_room(a, b));
+}
 
 function list_children_by_room(room: Room): Array<[Child, Section]> {
     const section_ids_here = new Set(room.sections.map((s) => s.id));
@@ -335,6 +340,40 @@ function delete_section(room: Room, section_to_delete: Section) {
 function can_delete_section(section_to_delete: Section) {
     return section_to_delete.children.length == 0;
 }
+
+// ===== REACTIVE STATE: NEW ROOM ==============================================
+const new_room = ref(init_new_room());
+
+const DEFAULT_CAPACITY = 10;
+const DEFAULT_MIN_AGE = 12;
+const DEFAULT_MAX_AGE = 24;
+
+function init_new_room(): Room {
+    return new Room(-1, "", DEFAULT_CAPACITY, DEFAULT_MIN_AGE, DEFAULT_MAX_AGE, false, false, []);
+}
+
+function save_new_room() {
+    persist_save_room(new_room.value);
+
+    new_section_by_room.value[new_room.value.id] = init_new_section();
+    all_rooms.value = init_all_rooms();
+
+    new_room.value = init_new_room();
+}
+
+function can_save_new_room(): boolean {
+    return new_room.value.name.trim().length > 0;
+}
+
+function delete_room(room_to_delete: Room) {
+    // TODO: Double-check that this is even allowed
+    // TODO: Persist this change
+    all_rooms.value = all_rooms.value.filter((r) => r.id != room_to_delete.id);
+}
+
+function can_delete_room(room_to_delete: Room): boolean {
+    return !room_to_delete.is_waitlist && !room_to_delete.is_outlist && project_children_in_room(room_to_delete) == 0;
+}
 </script>
 
 <template>
@@ -350,6 +389,7 @@ function can_delete_section(section_to_delete: Section) {
                     <input type="number" v-model="room.capacity" min="0" @change="validate_room_capacity(room)" />
                 </span>
                 )
+                <button @click="delete_room(room)" :disabled="!can_delete_room(room)">&cross;</button>
             </h2>
             <span v-if="should_show_age_range(room)">
                 <input type="number" v-model="room.min_age_months" min="0" @change="validate_room_min_age(room)" />
@@ -439,6 +479,29 @@ function can_delete_section(section_to_delete: Section) {
                 </tbody>
             </table>
         </section>
+        <section>
+            <h2>
+                <input type="text" v-model="new_room.name" placeholder="room name" />
+                <span>0 / <input type="number" v-model="new_room.capacity" /></span>
+            </h2>
+            <span>
+                <input
+                    type="number"
+                    v-model="new_room.min_age_months"
+                    min="0"
+                    @change="validate_room_min_age(new_room)"
+                />
+                to
+                <input
+                    type="number"
+                    v-model="new_room.max_age_months"
+                    min="0"
+                    @change="validate_room_max_age(new_room)"
+                />
+                months
+            </span>
+            <button @click="save_new_room()" :disabled="!can_save_new_room()">Add</button>
+        </section>
         <div id="total-projection-container">
             <div id="total-projection-content">
                 {{ project_total_children() }}
@@ -462,6 +525,8 @@ main {
 }
 
 section {
+    display: flex;
+    flex-direction: column;
     margin-top: 2em;
 }
 
