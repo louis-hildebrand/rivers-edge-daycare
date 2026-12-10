@@ -555,7 +555,8 @@ td {
 
 input {
     background-color: transparent;
-    border: transparent;
+    border: 1px solid black;
+    border-radius: 5px;
 }
 
 input[type="number"] {
