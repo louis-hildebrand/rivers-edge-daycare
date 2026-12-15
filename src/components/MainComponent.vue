@@ -349,8 +349,13 @@ function delete_section(room: Room, section_to_delete: Section) {
     room.sections = room.sections.filter((s) => s.id != section_to_delete.id);
 }
 
-function can_delete_section(section_to_delete: Section) {
-    return section_to_delete.children.length == 0;
+function can_delete_section(room: Room, section_to_delete: Section) {
+    return (
+        // Don't delete a section with children in it
+        section_to_delete.children.length == 0 &&
+        // Don't delete the last section
+        room.sections.length > 1
+    );
 }
 
 // ===== REACTIVE STATE: NEW CAPACITY RULE =====================================
@@ -475,7 +480,7 @@ function can_delete_room(room_to_delete: Room): boolean {
                 <span v-for="section in room.sections" :key="section.id">
                     <input type="text" v-model="section.name" placeholder="section name" />
                     <!-- TODO: Add a little tooltip explaining why it can't be deleted -->
-                    <button @click="delete_section(room, section)" :disabled="!can_delete_section(section)">
+                    <button @click="delete_section(room, section)" :disabled="!can_delete_section(room, section)">
                         &cross;
                     </button>
                 </span>
