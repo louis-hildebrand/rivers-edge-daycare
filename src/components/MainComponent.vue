@@ -131,16 +131,24 @@ function child_css_class(child: Child, current_room: Room): string {
     }
 }
 
+function is_fake_room(room: Room): boolean {
+    return room.is_waitlist || room.is_outlist;
+}
+
 function should_show_capacity(room: Room): boolean {
-    return !room.is_waitlist && !room.is_outlist;
+    return !is_fake_room(room);
+}
+
+function should_show_educators(room: Room): boolean {
+    return !is_fake_room(room);
 }
 
 function should_show_age_range(room: Room): boolean {
-    return should_show_capacity(room);
+    return !is_fake_room(room);
 }
 
 function should_show_sections(room: Room): boolean {
-    return should_show_capacity(room);
+    return !is_fake_room(room);
 }
 
 function today_yyyy_mm_dd(): string {
@@ -347,9 +355,20 @@ const new_room = ref(init_new_room());
 const DEFAULT_CAPACITY = 10;
 const DEFAULT_MIN_AGE = 12;
 const DEFAULT_MAX_AGE = 24;
+const DEFAULT_NUMBER_OF_EMPLOYEES = 0;
 
 function init_new_room(): Room {
-    return new Room(-1, "", DEFAULT_CAPACITY, DEFAULT_MIN_AGE, DEFAULT_MAX_AGE, false, false, []);
+    return new Room(
+        -1,
+        "",
+        DEFAULT_CAPACITY,
+        DEFAULT_MIN_AGE,
+        DEFAULT_MAX_AGE,
+        DEFAULT_NUMBER_OF_EMPLOYEES,
+        false,
+        false,
+        [],
+    );
 }
 
 function save_new_room() {
@@ -372,6 +391,7 @@ function delete_room(room_to_delete: Room) {
 }
 
 function can_delete_room(room_to_delete: Room): boolean {
+    // TODO: This is not quite right
     return !room_to_delete.is_waitlist && !room_to_delete.is_outlist && project_children_in_room(room_to_delete) == 0;
 }
 </script>
@@ -381,16 +401,25 @@ function can_delete_room(room_to_delete: Room): boolean {
         <h1>River's Edge Daycare - Projections</h1>
         <p>PROTOTYPE: CHANGES WILL BE LOST WHEN THE APP IS CLOSED</p>
         <section v-for="room in all_rooms" v-bind:key="room?.id">
-            <h2>
-                <span><input v-model="room.name" /></span>
-                <span> ({{ project_children_in_room(room) }}</span>
-                <span v-if="should_show_capacity(room)">
-                    /
-                    <input type="number" v-model="room.capacity" min="0" @change="validate_room_capacity(room)" />
-                </span>
-                )
-                <button @click="delete_room(room)" :disabled="!can_delete_room(room)">&cross;</button>
-            </h2>
+            <div class="room-header">
+                <div class="room-header-left">
+                    <h2><input v-model="room.name" /></h2>
+                    <!-- Delete button -->
+                    <button @click="delete_room(room)" :disabled="!can_delete_room(room)">&cross;</button>
+                </div>
+                <div>
+                    <!-- Children -->
+                    <span><b>children:</b> {{ project_children_in_room(room) }}</span>
+                    <span v-if="should_show_capacity(room)">
+                        /
+                        <input type="number" v-model="room.capacity" min="0" @change="validate_room_capacity(room)" />
+                    </span>
+                    <!-- Educators -->
+                    <span v-if="should_show_educators(room)">
+                        , <b>educators</b>: <input type="number" v-model="room.number_of_educators" min="0" />
+                    </span>
+                </div>
+            </div>
             <span v-if="should_show_age_range(room)">
                 <input type="number" v-model="room.min_age_months" min="0" @change="validate_room_min_age(room)" />
                 to
@@ -528,6 +557,7 @@ section {
     display: flex;
     flex-direction: column;
     margin-top: 2em;
+    width: 90%;
 }
 
 section h2 {
@@ -590,6 +620,20 @@ h2 input {
 
 #total-projection-caption {
     font-size: small;
+}
+
+.room-header {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: end;
+}
+
+.room-header-left {
+    display: flex;
+    flex-direction: row;
+    justify-content: left;
+    align-items: end;
 }
 
 .section-list {

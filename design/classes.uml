@@ -6,6 +6,8 @@ class Room {
     // TODO: Is the age range per room, or per section?
     Integer min_age;
     Integer max_age;
+    // TODO: This should be shown in the dashboard, right?
+    Integer number_of_educators;
     Boolean is_waitlist;
     Boolean is_outlist;
 }

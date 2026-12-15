@@ -90,11 +90,11 @@ export function save_section(section_to_save: Section): Section {
 
 // ===== Rooms =================================================================
 
-const waitlist = new Room(1, "Waitlist", 999, 0, 999, true, false, [waitlist_sec]);
-const outlist = new Room(2, "Outlist", 999, 0, 999, false, true, [outlist_sec]);
-const bees_room = new Room(3, "Bees", 8, 12, 24, false, false, [bees_room_sec]);
-const kittens_room = new Room(4, "Kittens", 16, 18, 30, false, false, [kittens_room_sec]);
-const puppies_room = new Room(5, "Puppies", 16, 18, 30, false, false, [puppies_room_junior, puppies_room_senior]);
+const waitlist = new Room(1, "Waitlist", 999, 0, 999, 0, true, false, [waitlist_sec]);
+const outlist = new Room(2, "Outlist", 999, 0, 999, 0, false, true, [outlist_sec]);
+const bees_room = new Room(3, "Bees", 8, 12, 24, 1, false, false, [bees_room_sec]);
+const kittens_room = new Room(4, "Kittens", 16, 18, 30, 1, false, false, [kittens_room_sec]);
+const puppies_room = new Room(5, "Puppies", 16, 18, 30, 2, false, false, [puppies_room_junior, puppies_room_senior]);
 
 const all_rooms = [kittens_room, waitlist, puppies_room, outlist, bees_room];
 
