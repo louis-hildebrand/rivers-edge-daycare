@@ -1,3 +1,4 @@
+import { CapacityRule } from "../model/CapacityRule";
 import { Child } from "../model/Child";
 import { Room } from "../model/Room";
 import { Section } from "../model/Section";
@@ -88,13 +89,40 @@ export function save_section(section_to_save: Section): Section {
     return section_to_save;
 }
 
+// ===== RATIOS ================================================================
+
+const puppies_ratio_1 = new CapacityRule(1, 18, 24, 6);
+const puppies_ratio_2 = new CapacityRule(2, 24, 30, 10);
+
+const all_ratios = [puppies_ratio_1, puppies_ratio_2];
+
+export function save_ratio(ratio_to_save: CapacityRule): CapacityRule {
+    ratio_to_save.id = all_ratios.reduce((acc, r) => Math.max(acc, r.id), 0);
+    ratio_to_save.id += 1;
+
+    all_ratios.push(ratio_to_save);
+
+    return ratio_to_save;
+}
+
 // ===== Rooms =================================================================
 
-const waitlist = new Room(1, "Waitlist", 999, 0, 999, 0, true, false, [waitlist_sec]);
-const outlist = new Room(2, "Outlist", 999, 0, 999, 0, false, true, [outlist_sec]);
-const bees_room = new Room(3, "Bees", 8, 12, 24, 1, false, false, [bees_room_sec]);
-const kittens_room = new Room(4, "Kittens", 16, 18, 30, 1, false, false, [kittens_room_sec]);
-const puppies_room = new Room(5, "Puppies", 16, 18, 30, 2, false, false, [puppies_room_junior, puppies_room_senior]);
+const waitlist = new Room(1, "Waitlist", 999, 0, 999, 0, true, false, [waitlist_sec], []);
+const outlist = new Room(2, "Outlist", 999, 0, 999, 0, false, true, [outlist_sec], []);
+const bees_room = new Room(3, "Bees", 8, 12, 24, 1, false, false, [bees_room_sec], []);
+const kittens_room = new Room(4, "Kittens", 16, 18, 30, 1, false, false, [kittens_room_sec], []);
+const puppies_room = new Room(
+    5,
+    "Puppies",
+    16,
+    18,
+    30,
+    2,
+    false,
+    false,
+    [puppies_room_junior, puppies_room_senior],
+    [puppies_ratio_1, puppies_ratio_2],
+);
 
 const all_rooms = [kittens_room, waitlist, puppies_room, outlist, bees_room];
 

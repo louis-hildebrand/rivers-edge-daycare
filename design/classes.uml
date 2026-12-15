@@ -4,8 +4,8 @@ class Room {
     // TODO: Is the capacity per room, or per section?
     Integer capacity;
     // TODO: Is the age range per room, or per section?
-    Integer min_age;
-    Integer max_age;
+    Integer min_age_months;
+    Integer max_age_months;
     // TODO: This should be shown in the dashboard, right?
     Integer number_of_educators;
     Boolean is_waitlist;
@@ -49,8 +49,9 @@ association {
 
 class CapacityRule {
     Integer id;
-    Integer min_age;
-    Integer max_age;
+    // TODO: Are there any constraints on the age ranges (e.g., should they partition the age range of the room)?
+    Integer min_age_months;
+    Integer max_age_months;
 
     // TODO: Will the rule always be "1 educator per N children"?
     Integer max_children_per_educator;

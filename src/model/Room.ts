@@ -1,3 +1,4 @@
+import { CapacityRule } from "./CapacityRule";
 import { Section } from "./Section";
 
 export class Room {
@@ -10,6 +11,7 @@ export class Room {
     is_waitlist: boolean;
     is_outlist: boolean;
     sections: Array<Section>;
+    ratios: Array<CapacityRule>;
 
     constructor(
         id: number,
@@ -21,6 +23,7 @@ export class Room {
         is_waitlist: boolean,
         is_outlist: boolean,
         sections: Array<Section>,
+        rules: Array<CapacityRule>,
     ) {
         this.id = id;
         this.name = name;
@@ -31,5 +34,6 @@ export class Room {
         this.is_waitlist = is_waitlist;
         this.is_outlist = is_outlist;
         this.sections = sections;
+        this.ratios = rules;
     }
 }

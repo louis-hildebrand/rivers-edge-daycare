@@ -3,6 +3,7 @@ import { ref } from "vue";
 import {
     list_rooms,
     save_section as persist_save_section,
+    save_ratio as persist_save_ratio,
     save_child as persist_save_child,
     save_room as persist_save_room,
 } from "../persistence/dummy";
@@ -10,6 +11,7 @@ import { Child } from "../model/Child";
 import { Room } from "../model/Room";
 import { Section } from "../model/Section";
 import { Transition } from "../model/Transition";
+import { CapacityRule } from "../model/CapacityRule";
 
 // ===== CONTROLLER ============================================================
 // TODO: Move this to the backend?
@@ -146,6 +148,10 @@ function should_show_age_range(room: Room): boolean {
 }
 
 function should_show_sections(room: Room): boolean {
+    return !is_fake_room(room);
+}
+
+function should_show_ratios(room: Room): boolean {
     return !is_fake_room(room);
 }
 
@@ -347,6 +353,44 @@ function can_delete_section(section_to_delete: Section) {
     return section_to_delete.children.length == 0;
 }
 
+// ===== REACTIVE STATE: NEW CAPACITY RULE =====================================
+const new_ratio_by_room = ref(init_new_ratio_by_room());
+
+function init_new_ratio_by_room(): Record<number, CapacityRule> {
+    return all_rooms.value
+        .map<[number, CapacityRule]>((r) => [r.id, init_new_ratio(r)])
+        .reduce<Record<number, CapacityRule>>((acc, [rid, rule]) => {
+            acc[rid] = rule;
+            return acc;
+        }, {});
+}
+
+function init_new_ratio(room: Room): CapacityRule {
+    return new CapacityRule(-1, room.min_age_months, room.max_age_months, 1);
+}
+
+function save_new_ratio(room: Room) {
+    let ratio_to_save = new_ratio_by_room.value[room.id];
+
+    ratio_to_save = persist_save_ratio(ratio_to_save);
+
+    room.ratios.push(ratio_to_save);
+
+    new_ratio_by_room.value[room.id] = init_new_ratio(room);
+}
+
+function can_save_new_ratio(room: Room) {
+    const ratio_to_delete = new_ratio_by_room.value[room.id];
+
+    return (
+        ratio_to_delete.min_age_months < ratio_to_delete.max_age_months && ratio_to_delete.max_children_per_educator > 0
+    );
+}
+
+function delete_ratio(room: Room, ratio_to_delete: CapacityRule) {
+    room.ratios = room.ratios.filter((r) => r.id !== ratio_to_delete.id);
+}
+
 // ===== REACTIVE STATE: NEW ROOM ==============================================
 const new_room = ref(init_new_room());
 
@@ -365,6 +409,7 @@ function init_new_room(): Room {
         DEFAULT_NUMBER_OF_EMPLOYEES,
         false,
         false,
+        [],
         [],
     );
 }
@@ -426,7 +471,7 @@ function can_delete_room(room_to_delete: Room): boolean {
                 months
             </span>
             <div class="section-list" v-if="should_show_sections(room)">
-                <b>Sections: </b>
+                <h3>Sections</h3>
                 <span v-for="section in room.sections" :key="section.id">
                     <input type="text" v-model="section.name" placeholder="section name" />
                     <!-- TODO: Add a little tooltip explaining why it can't be deleted -->
@@ -438,6 +483,47 @@ function can_delete_room(room_to_delete: Room): boolean {
                     <input type="text" v-model="new_section_by_room[room.id].name" placeholder="section name" />
                     <!-- TODO: Add a little tooltip explaining why it can't be saved -->
                     <button @click="save_new_section(room)" :disabled="!can_save_new_section(room)">&#10004;</button>
+                </span>
+            </div>
+            <div class="ratios-list" v-if="should_show_ratios(room)">
+                <h3>Ratios</h3>
+                <span v-for="ratio in room.ratios" :key="ratio.id">
+                    <input
+                        type="number"
+                        v-model="ratio.min_age_months"
+                        :min="room.min_age_months"
+                        :max="room.max_age_months"
+                    />
+                    to
+                    <input
+                        type="number"
+                        v-model="ratio.max_age_months"
+                        :min="room.min_age_months"
+                        :max="room.max_age_months"
+                    />
+                    months:
+                    <input type="number" v-model="ratio.max_children_per_educator" :min="1" />
+                    {{ ratio.max_children_per_educator === 1 ? "child" : "children" }} per educator
+                    <button @click="delete_ratio(room, ratio)">&cross;</button>
+                </span>
+                <span class="new-ratio">
+                    <input
+                        type="number"
+                        v-model="new_ratio_by_room[room.id].min_age_months"
+                        :min="room.min_age_months"
+                        :max="room.max_age_months"
+                    />
+                    to
+                    <input
+                        type="number"
+                        v-model="new_ratio_by_room[room.id].max_age_months"
+                        :min="room.min_age_months"
+                        :max="room.max_age_months"
+                    />
+                    months:
+                    <input type="number" v-model="new_ratio_by_room[room.id].max_children_per_educator" :min="1" />
+                    {{ new_ratio_by_room[room.id].max_children_per_educator === 1 ? "child" : "children" }} per educator
+                    <button @click="save_new_ratio(room)" :disabled="!can_save_new_ratio(room)">&#10004;</button>
                 </span>
             </div>
             <table>
@@ -507,7 +593,7 @@ function can_delete_room(room_to_delete: Room): boolean {
                 </tbody>
             </table>
         </section>
-        <section>
+        <section class="new-room">
             <h2>
                 <input type="text" v-model="new_room.name" placeholder="room name" />
                 <span>0 / <input type="number" v-model="new_room.capacity" /></span>
@@ -599,6 +685,11 @@ h2 input {
     font-weight: bold;
 }
 
+h3 {
+    margin-top: 0pt;
+    margin-bottom: 0pt;
+}
+
 #total-projection-container {
     border: 2px solid black;
     padding: 1em;
@@ -642,5 +733,21 @@ h2 input {
     gap: 1em;
     margin-top: 0.5em;
     margin-bottom: 0.5em;
+}
+
+.ratios-list {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+}
+
+.new-ratio,
+.new-ratio input {
+    color: grey;
+}
+
+section.new-room,
+section.new-room input {
+    color: grey;
 }
 </style>
