@@ -87,10 +87,8 @@ function legal_transitions(child: Child): Array<[number, number, string, string]
 }
 
 function project_children_in_room(room: Room): number {
-    // TODO: Make sure not to double-count children who are changing section but not changing room
     return list_children_by_room(room).filter(([c]) => {
-        const tt = transition_type(c.transition, room);
-        switch (tt) {
+        switch (transition_type(c.transition, room)) {
             case TransitionType.None:
             case TransitionType.SameRoom:
             case TransitionType.In:
@@ -391,8 +389,9 @@ function delete_room(room_to_delete: Room) {
 }
 
 function can_delete_room(room_to_delete: Room): boolean {
-    // TODO: This is not quite right
-    return !room_to_delete.is_waitlist && !room_to_delete.is_outlist && project_children_in_room(room_to_delete) == 0;
+    return (
+        !room_to_delete.is_waitlist && !room_to_delete.is_outlist && list_children_by_room(room_to_delete).length == 0
+    );
 }
 </script>
 
