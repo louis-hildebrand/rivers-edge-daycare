@@ -3,6 +3,7 @@ import { ref } from "vue";
 import {
     list_rooms,
     save_section as persist_save_section,
+    save_ratio as persist_save_ratio,
     save_child as persist_save_child,
     save_room as persist_save_room,
 } from "../persistence/dummy";
@@ -10,6 +11,7 @@ import { Child } from "../model/Child";
 import { Room } from "../model/Room";
 import { Section } from "../model/Section";
 import { Transition } from "../model/Transition";
+import { CapacityRule } from "../model/CapacityRule";
 
 // ===== CONTROLLER ============================================================
 // TODO: Move this to the backend?
@@ -87,10 +89,8 @@ function legal_transitions(child: Child): Array<[number, number, string, string]
 }
 
 function project_children_in_room(room: Room): number {
-    // TODO: Make sure not to double-count children who are changing section but not changing room
     return list_children_by_room(room).filter(([c]) => {
-        const tt = transition_type(c.transition, room);
-        switch (tt) {
+        switch (transition_type(c.transition, room)) {
             case TransitionType.None:
             case TransitionType.SameRoom:
             case TransitionType.In:
@@ -131,16 +131,8 @@ function child_css_class(child: Child, current_room: Room): string {
     }
 }
 
-function should_show_capacity(room: Room): boolean {
-    return !room.is_waitlist && !room.is_outlist;
-}
-
-function should_show_age_range(room: Room): boolean {
-    return should_show_capacity(room);
-}
-
-function should_show_sections(room: Room): boolean {
-    return should_show_capacity(room);
+function is_fake_room(room: Room): boolean {
+    return room.is_waitlist || room.is_outlist;
 }
 
 function today_yyyy_mm_dd(): string {
@@ -337,8 +329,51 @@ function delete_section(room: Room, section_to_delete: Section) {
     room.sections = room.sections.filter((s) => s.id != section_to_delete.id);
 }
 
-function can_delete_section(section_to_delete: Section) {
-    return section_to_delete.children.length == 0;
+function can_delete_section(room: Room, section_to_delete: Section) {
+    return (
+        // Don't delete a section with children in it
+        section_to_delete.children.length == 0 &&
+        // Don't delete the last section
+        room.sections.length > 1
+    );
+}
+
+// ===== REACTIVE STATE: NEW CAPACITY RULE =====================================
+const new_ratio_by_room = ref(init_new_ratio_by_room());
+
+function init_new_ratio_by_room(): Record<number, CapacityRule> {
+    return all_rooms.value
+        .map<[number, CapacityRule]>((r) => [r.id, init_new_ratio(r)])
+        .reduce<Record<number, CapacityRule>>((acc, [rid, rule]) => {
+            acc[rid] = rule;
+            return acc;
+        }, {});
+}
+
+function init_new_ratio(room: Room): CapacityRule {
+    return new CapacityRule(-1, room.min_age_months, room.max_age_months, 1);
+}
+
+function save_new_ratio(room: Room) {
+    let ratio_to_save = new_ratio_by_room.value[room.id];
+
+    ratio_to_save = persist_save_ratio(ratio_to_save);
+
+    room.ratios.push(ratio_to_save);
+
+    new_ratio_by_room.value[room.id] = init_new_ratio(room);
+}
+
+function can_save_new_ratio(room: Room) {
+    const ratio_to_delete = new_ratio_by_room.value[room.id];
+
+    return (
+        ratio_to_delete.min_age_months < ratio_to_delete.max_age_months && ratio_to_delete.max_children_per_educator > 0
+    );
+}
+
+function delete_ratio(room: Room, ratio_to_delete: CapacityRule) {
+    room.ratios = room.ratios.filter((r) => r.id !== ratio_to_delete.id);
 }
 
 // ===== REACTIVE STATE: NEW ROOM ==============================================
@@ -347,9 +382,21 @@ const new_room = ref(init_new_room());
 const DEFAULT_CAPACITY = 10;
 const DEFAULT_MIN_AGE = 12;
 const DEFAULT_MAX_AGE = 24;
+const DEFAULT_NUMBER_OF_EMPLOYEES = 0;
 
 function init_new_room(): Room {
-    return new Room(-1, "", DEFAULT_CAPACITY, DEFAULT_MIN_AGE, DEFAULT_MAX_AGE, false, false, []);
+    return new Room(
+        -1,
+        "",
+        DEFAULT_CAPACITY,
+        DEFAULT_MIN_AGE,
+        DEFAULT_MAX_AGE,
+        DEFAULT_NUMBER_OF_EMPLOYEES,
+        false,
+        false,
+        [],
+        [],
+    );
 }
 
 function save_new_room() {
@@ -372,7 +419,34 @@ function delete_room(room_to_delete: Room) {
 }
 
 function can_delete_room(room_to_delete: Room): boolean {
-    return !room_to_delete.is_waitlist && !room_to_delete.is_outlist && project_children_in_room(room_to_delete) == 0;
+    return (
+        !room_to_delete.is_waitlist && !room_to_delete.is_outlist && list_children_by_room(room_to_delete).length == 0
+    );
+}
+
+// ===== REACTIVE STATE: SHOW/HIDE ROOM DETAILS ================================
+const show_details_by_room = ref(init_show_details_by_room());
+
+function init_show_details_by_room(): Record<number, boolean> {
+    return all_rooms.value
+        .filter((r) => !is_fake_room(r))
+        .map<[number, boolean]>((r) => [r.id, false])
+        .reduce<Record<number, boolean>>((acc, [rid, b]) => {
+            acc[rid] = b;
+            return acc;
+        }, {});
+}
+
+function expand_room_details(room: Room) {
+    show_details_by_room.value[room.id] = true;
+}
+
+function hide_room_details(room: Room) {
+    show_details_by_room.value[room.id] = false;
+}
+
+function should_show_room_details(room: Room): boolean {
+    return show_details_by_room.value[room.id];
 }
 </script>
 
@@ -381,37 +455,106 @@ function can_delete_room(room_to_delete: Room): boolean {
         <h1>River's Edge Daycare - Projections</h1>
         <p>PROTOTYPE: CHANGES WILL BE LOST WHEN THE APP IS CLOSED</p>
         <section v-for="room in all_rooms" v-bind:key="room?.id">
-            <h2>
-                <span><input v-model="room.name" /></span>
-                <span> ({{ project_children_in_room(room) }}</span>
-                <span v-if="should_show_capacity(room)">
-                    /
+            <div class="room-header">
+                <div class="room-header-left">
+                    <h2><input v-model="room.name" /></h2>
+                    <!-- Delete button -->
+                    <button @click="delete_room(room)" :disabled="!can_delete_room(room)">&cross;</button>
+                </div>
+                <div>
+                    <span><b>children:</b> {{ project_children_in_room(room) }}</span>
+                </div>
+            </div>
+            <div v-if="should_show_room_details(room)" class="room-details">
+                <span class="age-range">
+                    <b>Ages</b>
+                    <span>
+                        <input
+                            type="number"
+                            v-model="room.min_age_months"
+                            min="0"
+                            @change="validate_room_min_age(room)"
+                        />
+                        to
+                        <input
+                            type="number"
+                            v-model="room.max_age_months"
+                            min="0"
+                            @change="validate_room_max_age(room)"
+                        />
+                        months
+                    </span>
+                </span>
+                <span class="room-capacity">
+                    <b>Capacity</b>
                     <input type="number" v-model="room.capacity" min="0" @change="validate_room_capacity(room)" />
                 </span>
-                )
-                <button @click="delete_room(room)" :disabled="!can_delete_room(room)">&cross;</button>
-            </h2>
-            <span v-if="should_show_age_range(room)">
-                <input type="number" v-model="room.min_age_months" min="0" @change="validate_room_min_age(room)" />
-                to
-                <input type="number" v-model="room.max_age_months" min="0" @change="validate_room_max_age(room)" />
-                months
-            </span>
-            <div class="section-list" v-if="should_show_sections(room)">
-                <b>Sections: </b>
-                <span v-for="section in room.sections" :key="section.id">
-                    <input type="text" v-model="section.name" placeholder="section name" />
-                    <!-- TODO: Add a little tooltip explaining why it can't be deleted -->
-                    <button @click="delete_section(room, section)" :disabled="!can_delete_section(section)">
-                        &cross;
-                    </button>
+                <span class="educator-count">
+                    <b>Educators</b>
+                    <input type="number" v-model="room.number_of_educators" min="0" />
                 </span>
-                <span>
-                    <input type="text" v-model="new_section_by_room[room.id].name" placeholder="section name" />
-                    <!-- TODO: Add a little tooltip explaining why it can't be saved -->
-                    <button @click="save_new_section(room)" :disabled="!can_save_new_section(room)">&#10004;</button>
-                </span>
+                <div class="section-list">
+                    <b>Sections</b>
+                    <span v-for="section in room.sections" :key="section.id">
+                        <input type="text" v-model="section.name" placeholder="section name" />
+                        <!-- TODO: Add a little tooltip explaining why it can't be deleted -->
+                        <button @click="delete_section(room, section)" :disabled="!can_delete_section(room, section)">
+                            &cross;
+                        </button>
+                    </span>
+                    <span>
+                        <input type="text" v-model="new_section_by_room[room.id].name" placeholder="section name" />
+                        <!-- TODO: Add a little tooltip explaining why it can't be saved -->
+                        <button @click="save_new_section(room)" :disabled="!can_save_new_section(room)">
+                            &#10004;
+                        </button>
+                    </span>
+                </div>
+                <div class="ratios-list">
+                    <b>Ratios</b>
+                    <span v-for="ratio in room.ratios" :key="ratio.id">
+                        <input
+                            type="number"
+                            v-model="ratio.min_age_months"
+                            :min="room.min_age_months"
+                            :max="room.max_age_months"
+                        />
+                        to
+                        <input
+                            type="number"
+                            v-model="ratio.max_age_months"
+                            :min="room.min_age_months"
+                            :max="room.max_age_months"
+                        />
+                        months:
+                        <input type="number" v-model="ratio.max_children_per_educator" :min="1" />
+                        {{ ratio.max_children_per_educator === 1 ? "child" : "children" }} per educator
+                        <button @click="delete_ratio(room, ratio)">&cross;</button>
+                    </span>
+                    <span class="new-ratio">
+                        <input
+                            type="number"
+                            v-model="new_ratio_by_room[room.id].min_age_months"
+                            :min="room.min_age_months"
+                            :max="room.max_age_months"
+                        />
+                        to
+                        <input
+                            type="number"
+                            v-model="new_ratio_by_room[room.id].max_age_months"
+                            :min="room.min_age_months"
+                            :max="room.max_age_months"
+                        />
+                        months:
+                        <input type="number" v-model="new_ratio_by_room[room.id].max_children_per_educator" :min="1" />
+                        {{ new_ratio_by_room[room.id].max_children_per_educator === 1 ? "child" : "children" }} per
+                        educator
+                        <button @click="save_new_ratio(room)" :disabled="!can_save_new_ratio(room)">&#10004;</button>
+                    </span>
+                </div>
+                <div @click="hide_room_details(room)" class="show-less">Show less...</div>
             </div>
+            <div v-else-if="!is_fake_room(room)" @click="expand_room_details(room)" class="show-more">Show more...</div>
             <table>
                 <thead>
                     <tr>
@@ -479,7 +622,7 @@ function can_delete_room(room_to_delete: Room): boolean {
                 </tbody>
             </table>
         </section>
-        <section>
+        <section class="new-room">
             <h2>
                 <input type="text" v-model="new_room.name" placeholder="room name" />
                 <span>0 / <input type="number" v-model="new_room.capacity" /></span>
@@ -528,6 +671,7 @@ section {
     display: flex;
     flex-direction: column;
     margin-top: 2em;
+    width: 90%;
 }
 
 section h2 {
@@ -563,11 +707,15 @@ input[type="number"] {
     width: 3em;
 }
 
-/* TODO: Somehow visually hint at which cells are editable? */
 h2,
 h2 input {
     font-size: x-large;
     font-weight: bold;
+}
+
+h3 {
+    margin-top: 0pt;
+    margin-bottom: 0pt;
 }
 
 #total-projection-container {
@@ -592,6 +740,38 @@ h2 input {
     font-size: small;
 }
 
+.room-header {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: end;
+}
+
+.room-header-left {
+    display: flex;
+    flex-direction: row;
+    justify-content: left;
+    align-items: end;
+}
+
+.age-range {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 1em;
+    margin-top: 0.5em;
+    margin-bottom: 0.5em;
+}
+
+.educator-count {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 1em;
+    margin-top: 0.5em;
+    margin-bottom: 0.5em;
+}
+
 .section-list {
     display: flex;
     flex-direction: row;
@@ -599,5 +779,26 @@ h2 input {
     gap: 1em;
     margin-top: 0.5em;
     margin-bottom: 0.5em;
+}
+
+.ratios-list {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+}
+
+.new-ratio,
+.new-ratio input {
+    color: grey;
+}
+
+section.new-room,
+section.new-room input {
+    color: grey;
+}
+
+.show-more,
+.show-less {
+    font-style: italic;
 }
 </style>
